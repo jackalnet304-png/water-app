@@ -3,68 +3,253 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>飲水提醒 App</title>
+    <title>我的專屬飲水紀錄</title>
+    
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#2196F3">
     <script>
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js'); });
+        window.addEventListener('load', () => { 
+            navigator.serviceWorker.register('sw.js'); 
+        });
       }
     </script>
+
     <style>
-        body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; background-color: #e3f2fd; font-family: sans-serif; margin: 0; }
-        .container { text-align: center; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 90%; max-width: 350px; }
-        canvas { border: 4px solid #333; border-radius: 10px; background: #fff; width: 100%; height: auto; }
-        .controls { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
-        button { padding: 12px 20px; font-size: 16px; cursor: pointer; border: none; border-radius: 8px; font-weight: bold; background: #2196F3; color: white; }
+        :root {
+            --primary-blue: #2196F3;
+            --light-blue: #e3f2fd;
+            --water-color: #4FC3F7;
+            --danger-red: #f44336;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: var(--light-blue);
+            font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .container {
+            text-align: center;
+            background: white;
+            padding: clamp(15px, 5vw, 30px);
+            border-radius: 24px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 400px;
+        }
+
+        h2 { margin-top: 0; color: #333; }
+
+        .canvas-container {
+            position: relative;
+            margin: 20px auto;
+            width: 100%;
+            aspect-ratio: 3 / 4;
+            max-width: 300px;
+        }
+
+        canvas {
+            border: 6px solid #444;
+            border-radius: 16px;
+            background: #fff;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .controls {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border: none;
+            border-radius: 12px;
+            transition: transform 0.1s, background 0.3s;
+            font-weight: bold;
+            flex: 1;
+            min-width: 120px;
+        }
+
+        button:active { transform: scale(0.95); }
+        .btn-add { background: var(--primary-blue); color: white; }
+        .btn-add:hover { background: #1976D2; }
+        .btn-reset { background: #eceff1; color: #607d8b; }
+
+        .info { 
+            color: #78909c; 
+            margin-top: 20px; 
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 30px;
+            font-size: 14px;
+            display: none;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            text-align: center;
+        }
     </style>
 </head>
 <body>
+
 <div class="container">
-    <h3>💧 我的飲水紀錄</h3>
-    <canvas id="waterCanvas" width="300" height="400"></canvas>
+    <h2>🌊 今日飲水進度</h2>
+    
+    <div class="canvas-container">
+        <canvas id="waterCanvas" width="300" height="400"></canvas>
+    </div>
+    
     <div class="controls">
-        <button onclick="drink(250)">喝一杯 (250ml)</button>
-        <button onclick="reset()" style="background:#999">重設</button>
+        <button class="btn-add" onclick="drink(250)">喝一杯 (250ml)</button>
+        <button class="btn-reset" onclick="handleReset()">重設紀錄</button>
+    </div>
+    
+    <div id="reminderStatus" style="font-size: 12px; color: #90a4ae; margin-top: 10px;">
+        提醒功能：未啟動 (喝下第一杯水後開啟)
+    </div>
+    
+    <div class="info">
+        每日目標：3500ml<br>
+        模式：每 45 分鐘定期提醒。
     </div>
 </div>
+
+<div id="toast"></div>
+
 <script>
     const canvas = document.getElementById('waterCanvas');
     const ctx = canvas.getContext('2d');
+    const toast = document.getElementById('toast');
+    const reminderStatus = document.getElementById('reminderStatus');
+
     let currentWater = parseFloat(localStorage.getItem('water_count')) || 0;
-    const goal = 2000;
-    let offset = 0;
+    const goal = 3500; 
+    let offset = 0; 
+    let reminderInterval = null;
+    const REMINDER_MS = 45 * 60 * 1000; 
+
+    function showToast(msg) {
+        toast.innerText = msg;
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 5000);
+    }
+
+    function startReminder() {
+        if (reminderInterval) return;
+        reminderStatus.innerText = "提醒功能：已啟動 (每 45 分鐘提醒一次)";
+        reminderStatus.style.color = "#4caf50";
+        reminderInterval = setInterval(() => {
+            if (currentWater < goal) {
+                showToast("🔔 叮咚！45 分鐘到了，記得喝口水補充水分喔！");
+            } else {
+                stopReminder();
+            }
+        }, REMINDER_MS);
+    }
+
+    function stopReminder() {
+        if (reminderInterval) {
+            clearInterval(reminderInterval);
+            reminderInterval = null;
+            reminderStatus.innerText = "提醒功能：今日目標已達成";
+            reminderStatus.style.color = "#2196F3";
+        }
+    }
+
+    function checkInitialState() {
+        if (currentWater > 0 && currentWater < goal) {
+            startReminder();
+        } else if (currentWater >= goal) {
+            reminderStatus.innerText = "提醒功能：今日目標已達成";
+        }
+    }
 
     function draw() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        const fillHeight = (currentWater / goal) * canvas.height;
+        const fillPercentage = Math.min(currentWater / goal, 1);
+        const fillHeight = fillPercentage * canvas.height;
         const targetY = canvas.height - fillHeight;
+
         ctx.beginPath();
         ctx.fillStyle = '#4FC3F7';
-        for (let x = 0; x <= canvas.width; x++) {
-            if (currentWater <= 0) { ctx.lineTo(x, canvas.height); continue; }
-            const y = targetY + Math.sin(x * 0.02 + offset) * 10;
-            x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        if (currentWater > 0) {
+            for (let x = 0; x <= canvas.width; x++) {
+                const y = targetY + Math.sin(x * 0.025 + offset) * 8;
+                x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            }
+            ctx.lineTo(canvas.width, canvas.height);
+            ctx.lineTo(0, canvas.height);
+            ctx.closePath();
+            ctx.fill();
         }
-        ctx.lineTo(canvas.width, canvas.height);
-        ctx.lineTo(0, canvas.height);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#333';
-        ctx.font = 'bold 24px Arial';
+
+        ctx.fillStyle = '#263238';
+        ctx.font = 'bold 28px "Arial"';
         ctx.textAlign = 'center';
-        ctx.fillText(`${currentWater} / ${goal} ml`, canvas.width / 2, 50);
-        offset += 0.05;
+        ctx.fillText(`${Math.floor(currentWater)} / ${goal} ml`, canvas.width / 2, 70);
+        
+        const percentage = Math.min(Math.floor((currentWater / goal) * 100), 100);
+        ctx.font = '600 18px "Arial"';
+        ctx.fillStyle = '#546e7a';
+        ctx.fillText(`達成率：${percentage}%`, canvas.width / 2, 105);
+
+        offset += 0.04;
         requestAnimationFrame(draw);
     }
+
     function drink(amount) {
-        currentWater += amount;
-        localStorage.setItem('water_count', currentWater);
+        const isFirstDrink = currentWater === 0;
+        if (currentWater < goal) {
+            currentWater += amount;
+            localStorage.setItem('water_count', currentWater);
+            if (isFirstDrink) {
+                showToast("🚀 已記錄第一杯水，定時提醒功能已啟動！");
+                startReminder();
+            }
+            if (currentWater >= goal) {
+                showToast("🎉 太棒了！您已達標，提醒功能已關閉。");
+                stopReminder();
+            }
+        } else {
+            showToast("💧 目標已達成！");
+        }
     }
-    function reset() {
-        if(confirm("重設進度？")) { currentWater = 0; localStorage.setItem('water_count', 0); }
+
+    function handleReset() {
+        if(confirm("確定要清除今天的飲水紀錄嗎？")) {
+            currentWater = 0;
+            localStorage.setItem('water_count', 0);
+            stopReminder();
+            reminderStatus.innerText = "提醒功能：未啟動";
+            reminderStatus.style.color = "#90a4ae";
+            showToast("已重設紀錄");
+        }
     }
-    draw();
+
+    window.onload = () => { checkInitialState(); draw(); };
 </script>
 </body>
 </html>
