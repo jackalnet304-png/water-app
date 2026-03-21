@@ -43,7 +43,7 @@
             border-radius: 24px;
             box-shadow: 0 10px 30px rgba(0,0,0,0.1);
             width: 100%;
-            max-width: 360px;
+            max-width: 380px;
             position: relative;
             z-index: 10;
         }
@@ -72,17 +72,17 @@
             font-weight: bold;
         }
 
-        /* 杯子造型容器 */
+        /* 放大後的水杯容器 */
         .canvas-container {
             position: relative;
             margin: 0 auto 20px auto;
-            width: 180px; 
+            width: 220px; 
             aspect-ratio: 3 / 4;
-            clip-path: polygon(0% 0%, 100% 0%, 85% 100%, 15% 100%);
-            border-radius: 0 0 20px 20px;
+            clip-path: polygon(0% 0%, 100% 0%, 88% 100%, 12% 100%);
+            border-radius: 0 0 25px 25px;
             overflow: hidden;
             background: #fff;
-            border: 4px solid #444;
+            border: 5px solid #444; 
         }
 
         canvas#waterCanvas {
@@ -221,7 +221,7 @@
     </div>
     
     <div class="canvas-container">
-        <canvas id="waterCanvas" width="200" height="266"></canvas>
+        <canvas id="waterCanvas" width="240" height="320"></canvas>
     </div>
     
     <div class="controls">
@@ -380,15 +380,15 @@
         wCtx.beginPath();
         if (currentWater > 0) {
             for (let i = 0; i <= cw; i++) {
-                const waveY = targetY + Math.sin(i * 0.03 + waveOffset) * 5;
+                const waveY = targetY + Math.sin(i * 0.03 + waveOffset) * 6;
                 i === 0 ? wCtx.moveTo(i, waveY) : wCtx.lineTo(i, waveY);
             }
             wCtx.lineTo(cw, ch); wCtx.lineTo(0, ch);
         }
         wCtx.fill();
-        wCtx.fillStyle = '#333'; wCtx.font = 'bold 18px Arial'; wCtx.textAlign = 'center';
-        wCtx.fillText(`${Math.floor(currentWater)} / ${goal} ml`, cw/2, ch/2 - 10);
-        wCtx.font = '14px Arial'; wCtx.fillText(`${Math.floor(ratio * 100)}%`, cw/2, ch/2 + 15);
+        wCtx.fillStyle = '#333'; wCtx.font = 'bold 22px Arial'; wCtx.textAlign = 'center';
+        wCtx.fillText(`${Math.floor(currentWater)} / ${goal} ml`, cw/2, ch/2 - 15);
+        wCtx.font = '16px Arial'; wCtx.fillText(`${Math.floor(ratio * 100)}%`, cw/2, ch/2 + 15);
         waveOffset += 0.05;
 
         fCtx.clearRect(0, 0, fCanvas.width, fCanvas.height);
