@@ -4,17 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>我的專屬飲水紀錄</title>
-
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#2196F3">
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => { 
-            navigator.serviceWorker.register('sw.js'); 
-        });
-      }
-    </script>
-
     <style>
         :root {
             --primary-blue: #2196F3;
@@ -72,7 +61,6 @@
             font-weight: bold;
         }
 
-        /* 放大後的水杯容器 */
         .canvas-container {
             position: relative;
             margin: 0 auto 20px auto;
@@ -85,27 +73,10 @@
             border: 5px solid #444; 
         }
 
-        canvas#waterCanvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-        }
+        canvas#waterCanvas { display: block; width: 100%; height: 100%; }
+        canvas#fireworkCanvas { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 5; }
 
-        canvas#fireworkCanvas {
-            position: fixed;
-            top: 0; left: 0;
-            width: 100vw; height: 100vh;
-            pointer-events: none;
-            z-index: 5;
-        }
-
-        .controls {
-            display: flex;
-            gap: 10px;
-            position: relative;
-            z-index: 20;
-            margin-bottom: 15px;
-        }
+        .controls { display: flex; gap: 10px; position: relative; z-index: 20; margin-bottom: 15px; }
 
         button {
             padding: 12px;
@@ -150,15 +121,7 @@
             z-index: 2000;
         }
 
-        .confirm-content {
-            background: white;
-            padding: 20px;
-            border-radius: 16px;
-            text-align: center;
-            width: 80%;
-            max-width: 300px;
-        }
-
+        .confirm-content { background: white; padding: 20px; border-radius: 16px; text-align: center; width: 80%; max-width: 300px; }
         .confirm-btns { display: flex; gap: 10px; margin-top: 15px; }
         .btn-yes { background: #f44336; color: white; padding: 10px; flex: 1; border-radius: 8px; font-weight: bold; cursor: pointer; }
         .btn-no { background: #ddd; color: #333; padding: 10px; flex: 1; border-radius: 8px; font-weight: bold; cursor: pointer; }
@@ -252,22 +215,21 @@
     const timerLabel = document.getElementById('timerLabel');
     const toast = document.getElementById('toast');
     const congrats = document.getElementById('congratsOverlay');
-    
     const btnAdd = document.getElementById('btnAdd');
     const btnReset = document.getElementById('btnReset');
     const confirmBox = document.getElementById('confirmBox');
     const confirmYes = document.getElementById('confirmYes');
     const confirmNo = document.getElementById('confirmNo');
 
+    // 狀態變數
     let currentWater = parseFloat(localStorage.getItem('water_v_timer')) || 0;
     let goal = parseFloat(localStorage.getItem('goal_v_timer')) || 3500;
+    let endTime = parseInt(localStorage.getItem('water_endTime')) || 0;
     let particles = [];
     let isCelebrating = false;
     let waveOffset = 0;
-
-    let countdownSeconds = 45 * 60; 
-    let remainingTime = parseInt(localStorage.getItem('rem_time_v_timer')) || 0;
     let timerInterval = null;
+    const countdownMs = 45 * 60 * 1000; 
 
     goalInput.value = goal;
 
@@ -284,7 +246,7 @@
     function save() {
         localStorage.setItem('water_v_timer', currentWater);
         localStorage.setItem('goal_v_timer', goal);
-        localStorage.setItem('rem_time_v_timer', remainingTime);
+        localStorage.setItem('water_endTime', endTime);
     }
 
     function updateTimerUI() {
@@ -294,39 +256,36 @@
             timeLeftDisplay.style.fontSize = "18px";
             return;
         }
+
+        const now = Date.now();
+        const diff = endTime - now;
         timeLeftDisplay.style.fontSize = "20px";
         timerLabel.innerText = "距離下次喝水：";
-        if (remainingTime <= 0) {
+
+        if (diff <= 0) {
             timeLeftDisplay.innerText = "00 : 00";
             return;
         }
-        const mins = Math.floor(remainingTime / 60);
-        const secs = remainingTime % 60;
+
+        const totalSeconds = Math.floor(diff / 1000);
+        const mins = Math.floor(totalSeconds / 60);
+        const secs = totalSeconds % 60;
         timeLeftDisplay.innerText = `${mins.toString().padStart(2, '0')} : ${secs.toString().padStart(2, '0')}`;
     }
 
-    function stopCountdown() {
-        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-        remainingTime = 0;
-        updateTimerUI();
-        save();
-    }
-
-    function startCountdown() {
-        if (currentWater >= goal) return;
+    function startTimerLoop() {
         if (timerInterval) clearInterval(timerInterval);
         timerInterval = setInterval(() => {
-            if (remainingTime > 0) {
-                remainingTime--;
+            const now = Date.now();
+            if (now < endTime) {
                 updateTimerUI();
-                if (remainingTime % 10 === 0) save(); 
             } else {
                 clearInterval(timerInterval);
                 timerInterval = null;
-                if (Notification.permission === "granted") {
+                updateTimerUI();
+                if (currentWater < goal && Notification.permission === "granted") {
                     new Notification("💧 該喝水囉！", { body: "已經 45 分鐘沒喝水了，快補充水分吧！" });
                 }
-                showMsg("🔔 時間到！請記得喝水。");
                 statusTxt.innerText = "狀態：倒數結束，快補充水分！";
                 statusTxt.style.color = "#f44336";
             }
@@ -336,9 +295,12 @@
     btnReset.onclick = () => confirmBox.style.display = 'flex';
     confirmNo.onclick = () => confirmBox.style.display = 'none';
     confirmYes.onclick = () => {
-        currentWater = 0; stopCountdown(); isCelebrating = false;
-        congrats.classList.remove('show'); particles = [];
+        currentWater = 0; endTime = 0;
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = null;
+        isCelebrating = false; congrats.classList.remove('show');
         confirmBox.style.display = 'none'; save();
+        updateTimerUI();
         showMsg("紀錄已清空");
     };
 
@@ -346,28 +308,32 @@
         const wasBelow = currentWater < goal;
         currentWater += 250;
         if (currentWater >= goal) {
-            stopCountdown();
+            endTime = 0;
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = null;
             statusTxt.innerText = "狀態：今日目標已達成！";
             statusTxt.style.color = "#2196F3";
             if (wasBelow) { 
-                isCelebrating = true;
-                congrats.classList.add('show');
+                isCelebrating = true; congrats.classList.add('show');
                 setTimeout(() => { isCelebrating = false; congrats.classList.remove('show'); }, 6000);
-                showMsg("目標達成！太棒了！"); 
+                showMsg("目標達成！"); 
             }
         } else {
-            remainingTime = countdownSeconds;
-            updateTimerUI(); startCountdown();
+            endTime = Date.now() + countdownMs;
+            startTimerLoop();
             statusTxt.innerText = "狀態：計時中...";
             statusTxt.style.color = "#4CAF50";
             showMsg("已記錄 250ml");
         }
-        save();
+        save(); updateTimerUI();
     };
 
     goalInput.onchange = (e) => {
         goal = parseFloat(e.target.value) || 3500;
-        if (currentWater >= goal) stopCountdown();
+        if (currentWater >= goal) {
+            endTime = 0;
+            if (timerInterval) clearInterval(timerInterval);
+        }
         save(); updateTimerUI();
     };
 
@@ -411,7 +377,17 @@
 
     function syncSize() { fCanvas.width = window.innerWidth; fCanvas.height = window.innerHeight; }
     window.onresize = syncSize; syncSize();
-    if (remainingTime > 0 && currentWater < goal) startCountdown();
+    
+    // 初始化檢查
+    const now = Date.now();
+    if (endTime > now && currentWater < goal) {
+        startTimerLoop();
+        statusTxt.innerText = "狀態：計時中...";
+        statusTxt.style.color = "#4CAF50";
+    } else if (endTime > 0 && now >= endTime && currentWater < goal) {
+        statusTxt.innerText = "狀態：倒數結束，快補充水分！";
+        statusTxt.style.color = "#f44336";
+    }
     updateTimerUI(); draw();
 </script>
 </body>
